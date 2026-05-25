@@ -1,0 +1,13 @@
+# Phân Tích: Tại sao tuyệt đối không dùng System.out.println() trên Production?
+
+1. **Gây nghẽn hiệu năng nghiêm trọng (Synchronous & Blocking I/O):**
+   * **Chi tiết:** Phương thức `System.out.println()` nội bộ sử dụng `PrintStream`, và mọi lời gọi đến nó đều đi qua một khối đồng bộ hóa (`synchronized block`). Điều này có nghĩa là khi nhiều luồng (thread) đồng thời ghi log (nhất là trong các chức năng lượng truy cập lớn như Flash Sale), các luồng sẽ phải xếp hàng chờ đợi nhau để được ghi ra console. Việc nghẽn I/O đồng bộ này làm giảm nghiêm trọng thông lượng (throughput) và tăng thời gian phản hồi (latency) của hệ thống.
+   * **Giải pháp thay thế:** Các thư viện Logging hiện đại (như Logback, Log4j2 thông qua SLF4J) hỗ trợ ghi log bất đồng bộ (Asynchronous Logging), giúp giải phóng luồng xử lý chính ngay lập tức.
+
+2. **Thiếu khả năng phân cấp (Log Levels) và cấu hình linh hoạt:**
+   * **Chi tiết:** `System.out.println()` luôn ghi log vào luồng Output tiêu chuẩn (`stdout`) mà không có bất kỳ sự phân cấp nào (như `DEBUG`, `INFO`, `WARN`, `ERROR`). Khi chạy trên Production, ta không thể tắt bớt các log thông thường để tập trung vào lỗi nghiêm trọng, hoặc ngược lại, không thể bật log chi tiết để điều tra lỗi mà không phải sửa mã nguồn và deploy lại.
+   * **Giải pháp thay thế:** Sử dụng Logger cho phép cấu hình phân cấp động qua file cấu hình (ví dụ `logback.xml` hoặc `application.properties` trong Spring Boot). Ta có thể dễ dàng thay đổi mức log (`logging.level.root=WARN`) mà không cần thay đổi hay build lại source code.
+
+3. **Không hỗ trợ định dạng chuẩn, xoay vòng log (Log Rotation) và tích hợp hệ thống quản lý log tập trung:**
+   * **Chi tiết:** `System.out.println()` chỉ in ra chuỗi thô, thiếu các siêu dữ liệu quan trọng như timestamp chính xác, tên Thread xử lý, tên Class/Method gây ra log. Đặc biệt, `e.printStackTrace()` in trực tiếp lỗi vào luồng Error tiêu chuẩn (`stderr`), dẫn đến các dòng log lỗi có thể bị xen kẽ, xáo trộn với log thông thường từ `stdout`, cực kỳ khó đọc và phân tích lỗi. Hơn nữa, nó không hỗ trợ tự động xoay dòng file log (Log Rotation) theo ngày/dung lượng, dẫn đến nguy cơ đầy ổ đĩa server. Đồng thời, các hệ thống giám sát log tập trung (như ELK Stack, Splunk, Datadog, AWS CloudWatch) rất khó để thu thập, phân tích (parse) các log thô không có cấu trúc chuẩn này.
+   * **Giải pháp thay thế:** Thư viện Logging tự động định dạng log theo cấu trúc rõ ràng (thậm chí xuất ra JSON), hỗ trợ cấu hình tự động chia nhỏ và nén log cũ, đồng thời dễ dàng tích hợp chuyển tiếp log đến các hệ thống log tập trung để lưu trữ lâu dài kể cả khi server khởi động lại.
